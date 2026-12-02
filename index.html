@@ -270,7 +270,7 @@
                     </div>
                 </div>
                 <p id="schedule-aviso-regras" class="text-[11px] text-amber-700 font-semibold bg-amber-50 p-2 rounded border border-amber-200">
-                    ℹ️ Horários de agendamento: Seg a Sex das 8:30 às 18:00 | Sáb das 9:30 às 16:30 (Domingos e feriados fechados).
+                    ℹ️ Horários de agendamento: Seg a Sex das 9:00 às 18:00 | Sáb das 9:30 às 16:30 (Domingos e feriados fechados).
                 </p>
             </div>
 
@@ -491,8 +491,10 @@
 
         let permitido = false;
         if (diaSemana >= 1 && diaSemana <= 5) {
-            if (minutosTotais >= 510 && minutosTotais <= 1080) permitido = true;
+            // Seg a Sex: 9:00 (540 min) às 18:00 (1080 min)
+            if (minutosTotais >= 540 && minutosTotais <= 1080) permitido = true;
         } else if (diaSemana === 6) {
+            // Sáb: 9:30 (570 min) às 16:30 (990 min)
             if (minutosTotais >= 570 && minutosTotais <= 990) permitido = true;
         }
 
@@ -500,7 +502,7 @@
             if (diaSemana === 6) {
                 showToast("Aos sábados atendemos das 9:30 às 16:30.");
             } else {
-                showToast("De segunda a sexta atendemos das 8:30 às 18:00.");
+                showToast("De segunda a sexta atendemos das 9:00 às 18:00.");
             }
             input.value = '';
             return;
