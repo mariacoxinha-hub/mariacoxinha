@@ -49,11 +49,11 @@
             🔒
         </div>
         <h2 class="text-2xl font-bold text-gray-800 mb-2">Loja Fechada no Momento</h2>
-        <p class="text-gray-600 text-sm mb-6">
-            No momento não estamos aceitando pedidos pois encerramos o expediente ou estamos fechados. Volte mais tarde para saborear nossas delícias!
+        <p id="modal-fechado-texto" class="text-gray-600 text-sm mb-6">
+            No momento não estamos aceitando pedidos pois encerramos o expediente ou estamos fechados. Nosso atendimento é de Seg a Sex das 9:00 às 18:00 e Sáb das 9:30 às 16:30 (exceto domingos e feriados).
         </p>
         <div class="bg-gray-100 p-3 rounded-lg text-xs text-gray-500 font-medium">
-            Assim que a loja abrir, os pedidos serão liberados automaticamente nesta tela.
+            Assim que a loja abrir dentro do horário de atendimento, os pedidos serão liberados automaticamente nesta tela.
         </div>
     </div>
 </div>
@@ -270,7 +270,7 @@
                     </div>
                 </div>
                 <p id="schedule-aviso-regras" class="text-[11px] text-amber-700 font-semibold bg-amber-50 p-2 rounded border border-amber-200">
-                    ℹ️ Horários de agendamento: Seg a Sex das 9:00 às 18:00 | Sáb das 9:30 às 16:30 (Domingos e feriados fechados).
+                    ℹ️ Horários de atendimento e agendamento: Seg a Sex das 9:00 às 18:00 | Sáb das 9:30 às 16:30 (Domingos e feriados fechados).
                 </p>
             </div>
 
@@ -355,9 +355,13 @@
     };
 
     let db = null;
+    let lojaAbertaFirebase = true;
     let lojaAberta = true;
     const taxaEntrega = 10.00;
     const imagemPadraoSalgados = "https://i.ibb.co/WNy3QZBT/70-B3-B5-FB-6-D2-F-4-B65-807-F-DCA55-B51-CEE2-1-105-c.jpg";
+    const feriadosFixos = [
+        `01-01`, `21-04`, `01-05`, `07-09`, `12-10`, `02-11`, `15-11`, `25-12`
+    ];
 
     let produtosBaseSalgados = [
         { id: 's1', name: 'Coxinha de Frango c/ Requeijão', price: 0.95, desc: 'Salgado frito fresquinho', img: imagemPadraoSalgados, disponivel: true },
@@ -402,6 +406,67 @@
         toast.innerText = message;
         toast.className = "show";
         setTimeout(function(){ toast.className = toast.className.replace("show", ""); }, 3000);
+    }
+
+    function estaDentroHorarioFuncionamento(dataAtual = new Date()) {
+        const diaSemana = dataAtual.getDay();
+        if (diaSemana === 0) {
+            return { aberto: false, motivo: "Não abrimos aos domingos. Nosso funcionamento é de Seg a Sex das 9:00 às 18:00 e Sáb das 9:30 às 16:30." };
+        }
+
+        const mesDiaStr = String(dataAtual.getMonth() + 1).padStart(2, '0') + '-' + String(dataAtual.getDate()).padStart(2, '0');
+        if (feriadosFixos.includes(mesDiaStr)) {
+            return { aberto: false, motivo: "Não abrimos em feriados. Nosso funcionamento é de Seg a Sex das 9:00 às 18:00 e Sáb das 9:30 às 16:30." };
+        }
+
+        const minutosTotais = dataAtual.getHours() * 60 + dataAtual.getMinutes();
+
+        if (diaSemana >= 1 && diaSemana <= 5) {
+            if (minutosTotais >= 540 && minutosTotais <= 1080) {
+                return { aberto: true, motivo: "" };
+            }
+            return { aberto: false, motivo: "Fora do horário de atendimento (Seg a Sex das 9:00 às 18:00)." };
+        }
+
+        if (diaSemana === 6) {
+            if (minutosTotais >= 570 && minutosTotais <= 990) {
+                return { aberto: true, motivo: "" };
+            }
+            return { aberto: false, motivo: "Fora do horário de atendimento aos sábados (das 9:30 às 16:30)." };
+        }
+
+        return { aberto: false, motivo: "Fora do horário de atendimento." };
+    }
+
+    function atualizarEstadoLojaUI() {
+        const aviso = document.getElementById('loja-aviso');
+        const btnFinalizar = document.getElementById('btn-finalizar');
+        const modalFechado = document.getElementById('modal-fechado');
+        const modalFechadoTexto = document.getElementById('modal-fechado-texto');
+
+        const statusHorario = estaDentroHorarioFuncionamento(new Date());
+        lojaAberta = lojaAbertaFirebase && statusHorario.aberto;
+
+        if (!aviso || !btnFinalizar || !modalFechado) return;
+
+        if (lojaAberta) {
+            aviso.innerText = "Loja Aberta - Faça seu pedido!";
+            aviso.className = "mt-3 inline-block px-4 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-green-500 text-white shadow";
+            btnFinalizar.disabled = false;
+            btnFinalizar.className = "w-full bg-green-500 hover:bg-green-600 text-white font-bold text-lg py-4 rounded-lg shadow-md transition duration-300 mt-4 flex items-center justify-center gap-2";
+            modalFechado.classList.add('hidden');
+        } else {
+            aviso.innerText = "Loja Fechada no momento";
+            aviso.className = "mt-3 inline-block px-4 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-red-600 text-white shadow animate-pulse";
+            btnFinalizar.disabled = true;
+            btnFinalizar.className = "w-full bg-gray-400 text-gray-700 font-bold text-lg py-4 rounded-lg shadow-md cursor-not-allowed mt-4 flex items-center justify-center gap-2";
+            if (modalFechadoTexto) {
+                modalFechadoTexto.innerText = !statusHorario.aberto
+                    ? `${statusHorario.motivo} Volte dentro do horário de funcionamento para fazer seu pedido!`
+                    : "No momento não estamos aceitando pedidos pois encerramos o expediente ou estamos fechados. Volte mais tarde para saborear nossas delícias!";
+            }
+            modalFechado.classList.remove('hidden');
+        }
     }
 
     function abrirZoom(urlImg, nomeProduto) {
@@ -450,10 +515,6 @@
             return false;
         }
 
-        const feriadosFixos = [
-            `01-01`, `21-04`, `01-05`, `07-09`, `12-10`, `02-11`, `15-11`, `25-12`
-        ];
-
         const mesDiaStr = String(mes + 1).padStart(2, '0') + '-' + String(dia).padStart(2, '0');
         if (feriadosFixos.includes(mesDiaStr)) {
             showToast("Não abrimos em feriados. Escolha outro dia.");
@@ -491,10 +552,8 @@
 
         let permitido = false;
         if (diaSemana >= 1 && diaSemana <= 5) {
-            // Seg a Sex: 9:00 (540 min) às 18:00 (1080 min)
             if (minutosTotais >= 540 && minutosTotais <= 1080) permitido = true;
         } else if (diaSemana === 6) {
-            // Sáb: 9:30 (570 min) às 16:30 (990 min)
             if (minutosTotais >= 570 && minutosTotais <= 990) permitido = true;
         }
 
@@ -577,6 +636,8 @@
 
     window.onload = function() {
         carregarDadosSalvos();
+        atualizarEstadoLojaUI();
+        setInterval(atualizarEstadoLojaUI, 30000);
         carregarDadosDoFirebase();
     };
 
@@ -667,41 +728,25 @@
                 db = firebase.firestore();
                 
                 db.collection("config").doc("loja").onSnapshot((doc) => {
-                    const aviso = document.getElementById('loja-aviso');
-                    const btnFinalizar = document.getElementById('btn-finalizar');
-                    const modalFechado = document.getElementById('modal-fechado');
-
                     let estoqueObj = {};
                     let produtosCustomizados = [];
 
                     if (doc.exists) {
                         const dados = doc.data();
-                        lojaAberta = dados.aberta === true;
+                        lojaAbertaFirebase = dados.aberta === true;
                         estoqueObj = dados.estoque || {};
                         produtosCustomizados = dados.produtosCustomizados || [];
                     } else {
-                        lojaAberta = true; 
+                        lojaAbertaFirebase = true; 
                     }
 
-                    if (lojaAberta) {
-                        aviso.innerText = "Loja Aberta - Faça seu pedido!";
-                        aviso.className = "mt-3 inline-block px-4 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-green-500 text-white shadow";
-                        btnFinalizar.disabled = false;
-                        btnFinalizar.className = "w-full bg-green-500 hover:bg-green-600 text-white font-bold text-lg py-4 rounded-lg shadow-md transition duration-300 mt-4 flex items-center justify-center gap-2";
-                        modalFechado.classList.add('hidden');
-                    } else {
-                        aviso.innerText = "Loja Fechada no momento";
-                        aviso.className = "mt-3 inline-block px-4 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-red-600 text-white shadow animate-pulse";
-                        btnFinalizar.disabled = true;
-                        btnFinalizar.className = "w-full bg-gray-400 text-gray-700 font-bold text-lg py-4 rounded-lg shadow-md cursor-not-allowed mt-4 flex items-center justify-center gap-2";
-                        modalFechado.classList.remove('hidden');
-                    }
-
+                    atualizarEstadoLojaUI();
                     processarEAtualizarCatalogo(estoqueObj, produtosCustomizados);
                 });
             }
         } catch (e) {
             console.log("Erro ao carregar do Firebase:", e);
+            atualizarEstadoLojaUI();
             processarEAtualizarCatalogo({}, []);
         }
     }
@@ -988,6 +1033,14 @@
     }
 
     function abrirResumoPedido() {
+        atualizarEstadoLojaUI();
+        const statusHorario = estaDentroHorarioFuncionamento(new Date());
+
+        if (!statusHorario.aberto) {
+            showToast(statusHorario.motivo);
+            return;
+        }
+
         if (!lojaAberta) {
             showToast('A loja está fechada no momento. Não é possível enviar pedidos.');
             return;
@@ -1151,6 +1204,13 @@
 
     async function confirmarEEnviarPedidoFinal() {
         fecharModalPagamento();
+
+        const statusHorario = estaDentroHorarioFuncionamento(new Date());
+        if (!statusHorario.aberto || !lojaAberta) {
+            atualizarEstadoLojaUI();
+            showToast(statusHorario.motivo || 'A loja está fechada no momento.');
+            return;
+        }
 
         const clientName = document.getElementById('client-name').value.trim();
         const clientPhone = document.getElementById('client-phone').value.trim();
