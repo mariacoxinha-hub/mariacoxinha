@@ -480,7 +480,9 @@
         const btnReabrir = document.getElementById('btn-reabrir-modal-fechado');
 
         const janelaAuto = estaNaJanelaFechadaAutomatica(new Date());
-        lojaAberta = lojaAbertaFirebase && !janelaAuto.fechadaAuto;
+        // Se o gestor abriu no Firebase (aberta: true), abre na hora.
+        // Se o gestor fechou no Firebase (aberta: false), aplica a regra de fechada.
+        lojaAberta = lojaAbertaFirebase ? true : !janelaAuto.fechadaAuto;
 
         if (!aviso || !btnFinalizar || !modalFechado) return;
 
