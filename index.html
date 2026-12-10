@@ -10,8 +10,27 @@
             --primary-color: #8B0000;
             --secondary-color: #FFC107;
         }
-        body { background-color: #FAFAFA; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding-bottom: 120px; scroll-behavior: smooth; transition: filter 0.3s ease; }
-        body.loja-fechada-pb { filter: grayscale(100%); }
+        body { background-color: #FAFAFA; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding-bottom: 120px; scroll-behavior: smooth; transition: background-color 0.25s ease; }
+        body.modo-offline-pb { background-color: #F8F9FA; }
+        body.modo-offline-pb img,
+        body.modo-offline-pb header,
+        body.modo-offline-pb #navbar-categorias,
+        body.modo-offline-pb #section-novidades .space-y-4 > div,
+        body.modo-offline-pb #section-promocao .space-y-4 > div,
+        body.modo-offline-pb #section-salgados .space-y-4 > div,
+        body.modo-offline-pb #section-churros .space-y-4 > div,
+        body.modo-offline-pb #section-bebidas .space-y-4 > div {
+            filter: grayscale(100%) brightness(1.08) contrast(0.94);
+        }
+        body.modo-offline-pb #section-novidades .space-y-4 > div,
+        body.modo-offline-pb #section-promocao .space-y-4 > div,
+        body.modo-offline-pb #section-salgados .space-y-4 > div,
+        body.modo-offline-pb #section-churros .space-y-4 > div,
+        body.modo-offline-pb #section-bebidas .space-y-4 > div,
+        body.modo-offline-pb #cart-container {
+            background-color: #FFFFFF;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+        }
         .bg-primary { background-color: var(--primary-color); }
         .text-primary { color: var(--primary-color); }
         .border-primary { border-color: var(--primary-color); }
@@ -44,7 +63,7 @@
 </div>
 
 <!-- MODAL DE LOJA FECHADA -->
-<div id="modal-fechado" class="fixed inset-0 bg-black bg-opacity-70 z-50 flex items-center justify-center p-4 hidden">
+<div id="modal-fechado" class="fixed inset-0 bg-black bg-opacity-65 z-50 flex items-center justify-center p-4 hidden">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 text-center shadow-2xl transform transition-all">
         <div class="w-20 h-20 bg-red-100 text-red-600 rounded-full flex items-center justify-center text-4xl mx-auto mb-4 shadow-inner">
             🔒
@@ -53,8 +72,8 @@
         <p id="modal-fechado-texto" class="text-gray-600 text-sm mb-4">
             No momento não estamos aceitando pedidos pois encerramos o expediente ou estamos fechados. Nosso atendimento é de Seg a Sex até às 18:15 (abertura às 9:00) e Sáb até às 16:30 (domingos e feriados sempre fechados).
         </p>
-        <button onclick="navegarComLojaFechada()" class="w-full bg-primary hover:bg-red-900 text-white font-bold py-3 rounded-xl transition text-sm shadow mb-3">
-            Navegar no Cardápio (Preto e Branco)
+        <button onclick="navegarComLojaFechada()" class="w-full bg-primary hover:bg-red-900 text-white font-bold py-3 rounded-xl transition text-sm shadow mb-3 uppercase tracking-wide">
+            NAVEGAR NO CARDÁPIO OFFLINE
         </button>
         <div class="bg-gray-100 p-3 rounded-lg text-xs text-gray-500 font-medium">
             Você pode olhar os itens e montar seu carrinho, mas o envio de pedidos fica bloqueado enquanto a loja estiver fechada.
@@ -431,7 +450,6 @@
         }
 
         if (diaSemana >= 1 && diaSemana <= 5) {
-            // Das 18:15 (1095 min) até às 09:00 (540 min) do dia seguinte
             if (minutosTotais >= 1095 || minutosTotais < 540) {
                 return { fechadaAuto: true, motivo: "Fora do horário de funcionamento (segunda a sexta fecha às 18:15 e abre às 9:00)." };
             }
@@ -439,7 +457,6 @@
         }
 
         if (diaSemana === 6) {
-            // Sábado fecha às 16:30 (990 min)
             if (minutosTotais >= 990) {
                 return { fechadaAuto: true, motivo: "Sábado encerrado às 16:30." };
             }
@@ -452,7 +469,7 @@
     function navegarComLojaFechada() {
         modoNavegacaoFechado = true;
         document.getElementById('modal-fechado').classList.add('hidden');
-        document.body.classList.add('loja-fechada-pb');
+        document.body.classList.add('modo-offline-pb');
     }
 
     function atualizarEstadoLojaUI() {
@@ -463,9 +480,6 @@
         const btnReabrir = document.getElementById('btn-reabrir-modal-fechado');
 
         const janelaAuto = estaNaJanelaFechadaAutomatica(new Date());
-        // Se o gestor marcou aberta no Firebase, respeita a abertura manual.
-        // Se o gestor fechou no Firebase, fica fechada.
-        // Se estiver na janela automática de fechada e o gestor não forçou abertura, fica fechada.
         lojaAberta = lojaAbertaFirebase && !janelaAuto.fechadaAuto;
 
         if (!aviso || !btnFinalizar || !modalFechado) return;
@@ -473,7 +487,7 @@
         if (lojaAberta) {
             modoNavegacaoFechado = false;
             ultimoEstadoFechadoChave = '';
-            document.body.classList.remove('loja-fechada-pb');
+            document.body.classList.remove('modo-offline-pb');
             aviso.innerText = "Loja Aberta - Faça seu pedido!";
             aviso.className = "inline-block px-4 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-green-500 text-white shadow";
             btnFinalizar.disabled = false;
@@ -499,7 +513,7 @@
             if (chaveEstado !== ultimoEstadoFechadoChave) {
                 ultimoEstadoFechadoChave = chaveEstado;
                 modoNavegacaoFechado = false;
-                document.body.classList.remove('loja-fechada-pb');
+                document.body.classList.remove('modo-offline-pb');
                 modalFechado.classList.remove('hidden');
             }
         }
