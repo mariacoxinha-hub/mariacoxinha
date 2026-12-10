@@ -10,7 +10,8 @@
             --primary-color: #8B0000;
             --secondary-color: #FFC107;
         }
-        body { background-color: #FAFAFA; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding-bottom: 120px; scroll-behavior: smooth; }
+        body { background-color: #FAFAFA; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding-bottom: 120px; scroll-behavior: smooth; transition: filter 0.3s ease; }
+        body.loja-fechada-pb { filter: grayscale(100%); }
         .bg-primary { background-color: var(--primary-color); }
         .text-primary { color: var(--primary-color); }
         .border-primary { border-color: var(--primary-color); }
@@ -49,11 +50,14 @@
             🔒
         </div>
         <h2 class="text-2xl font-bold text-gray-800 mb-2">Loja Fechada no Momento</h2>
-        <p id="modal-fechado-texto" class="text-gray-600 text-sm mb-6">
-            No momento não estamos aceitando pedidos pois encerramos o expediente ou estamos fechados. Nosso atendimento é de Seg a Sex das 9:00 às 18:00 e Sáb das 9:30 às 16:30 (exceto domingos e feriados).
+        <p id="modal-fechado-texto" class="text-gray-600 text-sm mb-4">
+            No momento não estamos aceitando pedidos pois encerramos o expediente ou estamos fechados. Nosso atendimento é de Seg a Sex até às 18:15 (abertura às 9:00) e Sáb até às 16:30 (domingos e feriados sempre fechados).
         </p>
+        <button onclick="navegarComLojaFechada()" class="w-full bg-primary hover:bg-red-900 text-white font-bold py-3 rounded-xl transition text-sm shadow mb-3">
+            Navegar no Cardápio (Preto e Branco)
+        </button>
         <div class="bg-gray-100 p-3 rounded-lg text-xs text-gray-500 font-medium">
-            Assim que a loja abrir dentro do horário de atendimento, os pedidos serão liberados automaticamente nesta tela.
+            Você pode olhar os itens e montar seu carrinho, mas o envio de pedidos fica bloqueado enquanto a loja estiver fechada.
         </div>
     </div>
 </div>
@@ -147,10 +151,13 @@
     <p class="text-gray-700 font-semibold text-xs sm:text-sm mt-2 bg-yellow-100 border border-yellow-300 py-2 px-4 rounded-lg inline-block shadow-sm">
         Taxa de entrega R$10,00 dentro da cidade. Outros bairros favor consultar via whatsapp.
     </p>
-    <div class="mt-2">
+    <div class="mt-2 flex flex-col items-center gap-2">
         <div id="loja-aviso" class="inline-block px-4 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-green-500 text-white shadow">
             Loja Aberta - Faça seu pedido!
         </div>
+        <button id="btn-reabrir-modal-fechado" onclick="document.getElementById('modal-fechado').classList.remove('hidden')" class="hidden text-xs font-bold underline text-gray-700 hover:text-primary">
+            Ver aviso de loja fechada
+        </button>
     </div>
 </div>
 
@@ -270,7 +277,7 @@
                     </div>
                 </div>
                 <p id="schedule-aviso-regras" class="text-[11px] text-amber-700 font-semibold bg-amber-50 p-2 rounded border border-amber-200">
-                    ℹ️ Horários de atendimento e agendamento: Seg a Sex das 9:00 às 18:00 | Sáb das 9:30 às 16:30 (Domingos e feriados fechados).
+                    ℹ️ Horários de atendimento e agendamento: Seg a Sex até às 18:15 (abertura às 9:00) | Sáb até às 16:30 (Domingos e feriados sempre fechados).
                 </p>
             </div>
 
@@ -357,10 +364,12 @@
     let db = null;
     let lojaAbertaFirebase = true;
     let lojaAberta = true;
+    let modoNavegacaoFechado = false;
+    let ultimoEstadoFechadoChave = '';
     const taxaEntrega = 10.00;
     const imagemPadraoSalgados = "https://i.ibb.co/WNy3QZBT/70-B3-B5-FB-6-D2-F-4-B65-807-F-DCA55-B51-CEE2-1-105-c.jpg";
     const feriadosFixos = [
-        `01-01`, `21-04`, `01-05`, `07-09`, `12-10`, `02-11`, `15-11`, `25-12`
+        "01-01", "21-04", "01-05", "07-09", "12-10", "02-11", "15-11", "25-12"
     ];
 
     let produtosBaseSalgados = [
@@ -408,34 +417,42 @@
         setTimeout(function(){ toast.className = toast.className.replace("show", ""); }, 3000);
     }
 
-    function estaDentroHorarioFuncionamento(dataAtual = new Date()) {
+    function estaNaJanelaFechadaAutomatica(dataAtual = new Date()) {
         const diaSemana = dataAtual.getDay();
-        if (diaSemana === 0) {
-            return { aberto: false, motivo: "Não abrimos aos domingos. Nosso funcionamento é de Seg a Sex das 9:00 às 18:00 e Sáb das 9:30 às 16:30." };
-        }
-
         const mesDiaStr = String(dataAtual.getMonth() + 1).padStart(2, '0') + '-' + String(dataAtual.getDate()).padStart(2, '0');
-        if (feriadosFixos.includes(mesDiaStr)) {
-            return { aberto: false, motivo: "Não abrimos em feriados. Nosso funcionamento é de Seg a Sex das 9:00 às 18:00 e Sáb das 9:30 às 16:30." };
-        }
-
         const minutosTotais = dataAtual.getHours() * 60 + dataAtual.getMinutes();
 
+        if (diaSemana === 0) {
+            return { fechadaAuto: true, motivo: "Domingos sempre fechados." };
+        }
+
+        if (feriadosFixos.includes(mesDiaStr)) {
+            return { fechadaAuto: true, motivo: "Feriados sempre fechados." };
+        }
+
         if (diaSemana >= 1 && diaSemana <= 5) {
-            if (minutosTotais >= 540 && minutosTotais <= 1080) {
-                return { aberto: true, motivo: "" };
+            // Das 18:15 (1095 min) até às 09:00 (540 min) do dia seguinte
+            if (minutosTotais >= 1095 || minutosTotais < 540) {
+                return { fechadaAuto: true, motivo: "Fora do horário de funcionamento (segunda a sexta fecha às 18:15 e abre às 9:00)." };
             }
-            return { aberto: false, motivo: "Fora do horário de atendimento (Seg a Sex das 9:00 às 18:00)." };
+            return { fechadaAuto: false, motivo: "" };
         }
 
         if (diaSemana === 6) {
-            if (minutosTotais >= 570 && minutosTotais <= 990) {
-                return { aberto: true, motivo: "" };
+            // Sábado fecha às 16:30 (990 min)
+            if (minutosTotais >= 990) {
+                return { fechadaAuto: true, motivo: "Sábado encerrado às 16:30." };
             }
-            return { aberto: false, motivo: "Fora do horário de atendimento aos sábados (das 9:30 às 16:30)." };
+            return { fechadaAuto: false, motivo: "" };
         }
 
-        return { aberto: false, motivo: "Fora do horário de atendimento." };
+        return { fechadaAuto: false, motivo: "" };
+    }
+
+    function navegarComLojaFechada() {
+        modoNavegacaoFechado = true;
+        document.getElementById('modal-fechado').classList.add('hidden');
+        document.body.classList.add('loja-fechada-pb');
     }
 
     function atualizarEstadoLojaUI() {
@@ -443,29 +460,48 @@
         const btnFinalizar = document.getElementById('btn-finalizar');
         const modalFechado = document.getElementById('modal-fechado');
         const modalFechadoTexto = document.getElementById('modal-fechado-texto');
+        const btnReabrir = document.getElementById('btn-reabrir-modal-fechado');
 
-        const statusHorario = estaDentroHorarioFuncionamento(new Date());
-        lojaAberta = lojaAbertaFirebase && statusHorario.aberto;
+        const janelaAuto = estaNaJanelaFechadaAutomatica(new Date());
+        // Se o gestor marcou aberta no Firebase, respeita a abertura manual.
+        // Se o gestor fechou no Firebase, fica fechada.
+        // Se estiver na janela automática de fechada e o gestor não forçou abertura, fica fechada.
+        lojaAberta = lojaAbertaFirebase && !janelaAuto.fechadaAuto;
 
         if (!aviso || !btnFinalizar || !modalFechado) return;
 
         if (lojaAberta) {
+            modoNavegacaoFechado = false;
+            ultimoEstadoFechadoChave = '';
+            document.body.classList.remove('loja-fechada-pb');
             aviso.innerText = "Loja Aberta - Faça seu pedido!";
-            aviso.className = "mt-3 inline-block px-4 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-green-500 text-white shadow";
+            aviso.className = "inline-block px-4 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-green-500 text-white shadow";
             btnFinalizar.disabled = false;
             btnFinalizar.className = "w-full bg-green-500 hover:bg-green-600 text-white font-bold text-lg py-4 rounded-lg shadow-md transition duration-300 mt-4 flex items-center justify-center gap-2";
             modalFechado.classList.add('hidden');
+            if (btnReabrir) btnReabrir.classList.add('hidden');
         } else {
+            const motivoFechado = !lojaAbertaFirebase
+                ? "No momento não estamos aceitando pedidos pois encerramos o expediente ou estamos fechados."
+                : `${janelaAuto.motivo} Funcionamento padrão: Seg a Sex até às 18:15 (abertura às 9:00) e Sáb até às 16:30 (domingos e feriados fechados).`;
+
+            const chaveEstado = `${lojaAbertaFirebase}-${janelaAuto.fechadaAuto}`;
+
             aviso.innerText = "Loja Fechada no momento";
-            aviso.className = "mt-3 inline-block px-4 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-red-600 text-white shadow animate-pulse";
+            aviso.className = "inline-block px-4 py-1 rounded-full text-xs font-bold uppercase tracking-wide bg-red-600 text-white shadow animate-pulse";
             btnFinalizar.disabled = true;
             btnFinalizar.className = "w-full bg-gray-400 text-gray-700 font-bold text-lg py-4 rounded-lg shadow-md cursor-not-allowed mt-4 flex items-center justify-center gap-2";
             if (modalFechadoTexto) {
-                modalFechadoTexto.innerText = !statusHorario.aberto
-                    ? `${statusHorario.motivo} Volte dentro do horário de funcionamento para fazer seu pedido!`
-                    : "No momento não estamos aceitando pedidos pois encerramos o expediente ou estamos fechados. Volte mais tarde para saborear nossas delícias!";
+                modalFechadoTexto.innerText = motivoFechado;
             }
-            modalFechado.classList.remove('hidden');
+            if (btnReabrir) btnReabrir.classList.remove('hidden');
+
+            if (chaveEstado !== ultimoEstadoFechadoChave) {
+                ultimoEstadoFechadoChave = chaveEstado;
+                modoNavegacaoFechado = false;
+                document.body.classList.remove('loja-fechada-pb');
+                modalFechado.classList.remove('hidden');
+            }
         }
     }
 
@@ -552,16 +588,16 @@
 
         let permitido = false;
         if (diaSemana >= 1 && diaSemana <= 5) {
-            if (minutosTotais >= 540 && minutosTotais <= 1080) permitido = true;
+            if (minutosTotais >= 540 && minutosTotais <= 1095) permitido = true;
         } else if (diaSemana === 6) {
             if (minutosTotais >= 570 && minutosTotais <= 990) permitido = true;
         }
 
         if (!permitido) {
             if (diaSemana === 6) {
-                showToast("Aos sábados atendemos das 9:30 às 16:30.");
+                showToast("Aos sábados atendemos até às 16:30.");
             } else {
-                showToast("De segunda a sexta atendemos das 9:00 às 18:00.");
+                showToast("De segunda a sexta atendemos das 9:00 às 18:15.");
             }
             input.value = '';
             return;
@@ -1037,12 +1073,6 @@
 
     function abrirResumoPedido() {
         atualizarEstadoLojaUI();
-        const statusHorario = estaDentroHorarioFuncionamento(new Date());
-
-        if (!statusHorario.aberto) {
-            showToast(statusHorario.motivo);
-            return;
-        }
 
         if (!lojaAberta) {
             showToast('A loja está fechada no momento. Não é possível enviar pedidos.');
@@ -1207,11 +1237,10 @@
 
     async function confirmarEEnviarPedidoFinal() {
         fecharModalPagamento();
+        atualizarEstadoLojaUI();
 
-        const statusHorario = estaDentroHorarioFuncionamento(new Date());
-        if (!statusHorario.aberto || !lojaAberta) {
-            atualizarEstadoLojaUI();
-            showToast(statusHorario.motivo || 'A loja está fechada no momento.');
+        if (!lojaAberta) {
+            showToast('A loja está fechada no momento.');
             return;
         }
 
